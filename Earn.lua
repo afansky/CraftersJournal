@@ -45,18 +45,13 @@ Earn.STALE_POST_MIN = 30
 
 -- Beneficio mínimo de una línea (lo que dejan todas sus fabricaciones juntas, no
 -- cada una): por debajo no compensa el viaje a la AH. Lo elige el jugador en la
--- cabecera (ES.db.earnMinProfit); por defecto, 10 platas
+-- cabecera (ES.db.earnMinProfit); por defecto, 1 oro
 Earn.MIN_LINE_STEPS = { 0, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 200000 } -- 0, 10s, 25s, 50s, 1g, 2g50s, 5g, 10g, 20g
-Earn.DEFAULT_MIN_LINE = 1000
-Earn.SMALL_CAP = 100000 -- (tope por debajo de 10g: suelo de 1s por receta)
-Earn.SMALL_MIN_LINE = 100
+Earn.DEFAULT_MIN_LINE = 10000
 Earn.POOR_GOLD = 1000000 -- (con menos de 100g encima, botones 1 · 5 · 10 · 25)
 function Earn.MinLineProfit()
   local v = ES.db and ES.db.earnMinProfit
   if type(v) == "number" and v >= 0 then return v end
-  -- Con un tope pequeño, quien busca platas (Bruno 16-12): 1s por receta; manda el %
-  local cap = Earn.Budget and Earn.Budget()
-  if cap and cap < Earn.SMALL_CAP then return Earn.SMALL_MIN_LINE end
   return Earn.DEFAULT_MIN_LINE
 end
 

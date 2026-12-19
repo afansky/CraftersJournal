@@ -11,10 +11,10 @@ local GREEN, GREY, ORANGE = "|cff40ff40", "|cff999999", "|cffff9933"
 local MORE_IDEAS = 15 -- además del lote
 local MAX_LEARNABLE = 10
 -- Franja de cifras bajo la cabecera, la línea de estado y la lista
--- La franja, en dos pisos (Bruno 16-12: «no cabe todo»): a la izquierda las dos cifras y
+-- La franja, en tres pisos (Bruno 16-12: «no cabe todo»): a la izquierda las dos cifras y
 -- debajo la línea de estado; a la derecha, uno encima de otro, «Invertir como mucho» y
 -- «Rentabilidad mínima», cada uno con su rótulo encima
-local STRIP_GAP, STRIP_H, STATUS_GAP, LIST_GAP = 6, 84, 6, 8
+local STRIP_GAP, STRIP_H, STATUS_GAP, LIST_GAP = 6, 112, 6, 8
 -- Distancia de la cabecera a la lista (la línea de estado va dentro de la franja)
 local function ListGap()
   return STRIP_GAP + STRIP_H + LIST_GAP
@@ -616,7 +616,7 @@ function ES:CreateEarnPage(page)
   -- Rentabilidad mínima (Bruno 16-12: «tiene sentido poner otra vez el slider del
   -- porcentaje»): debajo del tope, con el mismo aspecto que «Invertir como mucho»:
   -- rótulo pequeño arriba y debajo el deslizador con el valor a su derecha. Un
-  -- solo ajuste en % (Earn.MIN_PCT_STEPS); el de 10s (o 1s con tope pequeño) sigue debajo
+  -- ajuste en % (Earn.MIN_PCT_STEPS) y el mínimo por receta debajo
   local Earn = ES.Earn
   local minBox = CreateFrame("Frame", nil, strip)
   minBox:SetSize(362, 34)
@@ -668,6 +668,27 @@ function ES:CreateEarnPage(page)
     GameTooltip:Show()
   end)
   slider:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  -- The floor applies to the whole recipe line, including any completed units.
+  local floorLabel = Label(minBox, "Min profit", "GameFontDisableSmall")
+  floorLabel:SetPoint("TOPLEFT", 0, -46)
+  local choices = {}
+  for i, copper in ipairs(Earn.MIN_LINE_STEPS) do
+    local text = copper == 0 and "Off" or copper < 10000 and (copper / 100 .. "s") or (copper / 10000 .. "g")
+    choices[i] = { value = i, text = text, width = copper == 25000 and 38 or 31 }
+  end
+  minBox.floor = ES.UI.Segmented(minBox, choices, function(i)
+    if Earn.SetMinLineStep(i) then ES:RenderEarn() end
+  end, 28, 19)
+  minBox.floor:SetPoint("TOPRIGHT", minBox, "TOPRIGHT", 0, -40)
+  for _, button in ipairs(minBox.floor.buttons) do
+    button:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+      GameTooltip:AddLine("Minimum profit per recipe")
+      GameTooltip:AddLine("Counts all crafts on one batch line after costs, AH cut and expected expiries. Both minimums apply. Manual quantities override the filters.", 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  end
   local function ListingButton(x, width, caption, click)
     local button = CreateFrame("Button", nil, minBox, "UIPanelButtonTemplate")
     button:SetSize(width, 21)
@@ -696,6 +717,7 @@ function ES:CreateEarnPage(page)
   end)
   minBox.duration, minBox.minus, minBox.plus = duration, minus, plus
   function minBox.Sync()
+    minBox.floor:SetValue(Earn.MinLineStep())
     duration:SetValue(Earn.DepositHours())
     count:SetText(tostring(Earn.Expirations()))
     minus:SetEnabled(Earn.Expirations() > 0)

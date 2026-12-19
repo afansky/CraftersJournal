@@ -253,7 +253,9 @@ test("rentabilidad mínima: un solo deslizador en % en la cabecera (5% por defec
   page.minSlider._scripts.OnValueChanged(page.minSlider, page.minSlider:GetValue()) -- (el juego lo avisa solo)
   RunTimers(1)
   expect_eq(ES.Earn.MinPct(), ES.Earn.MIN_PCT_STEPS[i30 - 1], "la rueda no baja un escalón")
-  -- Con el lote empezado no sale (como la caja del tope)
+  -- Allow the low-value fixture to start a batch before checking visibility.
+  page.minBox.floor.buttons[2]._scripts.OnClick()
+  expect(#ES.Earn:Ideas().batch > 0, "expected a batch at 10s")
   ES.Earn.StartBatch()
   ES:RenderEarn()
   expect(not page.minBox:IsShown(), "con el lote empezado sigue el deslizador")
@@ -1229,6 +1231,24 @@ test("las dos ventanas de Ganar dinero enseñan el mismo lote, también al fabri
   if not ok then error(err, 0) end
 end, { state = "full" })
 
+test("Earn applies the selected gold floor per batch line, including equality", function()
+  OpenPage("money")
+  ES.db.earnMinProfit, ES.db.earnMinPct = nil, 0
+  ES:RenderEarn()
+  local floor = ES.earnPage.minBox.floor
+  expect_eq(ES.Earn.MinLineProfit(), 10000, "1g default")
+  expect_eq(floor.value, 5, "1g selected")
+  local line = { crafts = 40, profit = 9999, invest = 10000 }
+  expect(not ES.Earn.MeetsMin(line), "99s99c excluded")
+  line.profit = 10000
+  expect(ES.Earn.MeetsMin(line), "1g included")
+  floor.buttons[6]._scripts.OnClick()
+  expect_eq(ES.db.earnMinProfit, 25000, "saved 2.5g")
+  expect(not ES.Earn.MeetsMin(line), "higher floor applies immediately")
+  floor.buttons[1]._scripts.OnClick()
+  expect(ES.Earn.MeetsMin(line), "disabled")
+end, { state = "full" })
+
 test("Earn duration and expiry controls update the posting and forecast settings", function()
   KitBatch()
   OpenPage("money")
@@ -1817,12 +1837,12 @@ test("tope de inversión para quien gana platas: botones según tu oro, y suelo 
     box:SetText("5")
     box._scripts.OnEditFocusLost(box)
     expect_eq(ES.db.earnInvestCap, 50000, "5 en la caja no son 5 oros")
-    -- Suelo por receta: 1s con un tope por debajo de 10g; 10s sin tope o con uno grande
-    expect_eq(ES.Earn.MinLineProfit(), ES.Earn.SMALL_MIN_LINE, "con tope de 5g el suelo sigue en 10s")
+    -- El suelo por receta es independiente del tope de inversión
+    expect_eq(ES.Earn.MinLineProfit(), 10000, "a small cap must not silently lower the profit floor")
     ES.Earn.SetBudget(50 * 10000)
     expect_eq(ES.Earn.MinLineProfit(), ES.Earn.DEFAULT_MIN_LINE, "con 50g el suelo baja")
     ES.Earn.SetBudget(nil)
-    expect_eq(ES.Earn.MinLineProfit(), ES.Earn.DEFAULT_MIN_LINE, "sin tope el suelo no es 10s")
+    expect_eq(ES.Earn.MinLineProfit(), ES.Earn.DEFAULT_MIN_LINE, "sin tope el suelo no es 1g")
   end)
   MONEY = savedMoney
   ES.db.earnInvestCap = nil
