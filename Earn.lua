@@ -524,15 +524,22 @@ local cache
 -- `keepMarket`: solo las ideas (bolsas, cantidades); sin él, todo (aprendes una receta,
 -- escaneo nuevo...)
 local marketMemo = {}
--- Horas de las subastas con las que se descuenta el depósito: 24 h. El lote se vende de
--- una sola forma (openspec realistic-earn-sale-price): anunciar al precio al que se suele
--- vender en un día y esperar, sin perseguir a la más barata (Discord: 17g proyectados que
--- se quedaron en menos de 5g a base de undercuts). Las mismas a las que anuncia el
--- asistente del lote (ES.Assistant.BatchHours). Turtle Scale Helm, 77s 80c en el vendedor:
--- 46s 68c de depósito por casco a 24 h; por eso se cuenta
-Earn.WAIT_HOURS = 24
+-- Listing duration is independent of the 24-hour market reference.
 function Earn.DepositHours()
-  return Earn.WAIT_HOURS
+  local h = ES.db and ES.db.earnListingHours
+  return (h == 8 or h == 24) and h or 2
+end
+
+function Earn.Expirations()
+  local n = tonumber(ES.db and ES.db.earnExpirations) or 0
+  return math.max(0, math.min(99, math.floor(n)))
+end
+
+function Earn.SetListing(hours, losses)
+  if hours ~= 2 and hours ~= 8 and hours ~= 24 then return end
+  ES.db.earnListingHours = hours
+  ES.db.earnExpirations = losses
+  Earn:Clear()
 end
 
 -- Precio al que anunciar (por unidad) con el mínimo de ahora `currentMin`: el de 24 h
@@ -713,7 +720,7 @@ local function RecipeMarketFor(profKey, data, scan)
   local settings = ES.db.prof and ES.db.prof[profKey]
   local noQuests = settings and settings.useQuests == false or nil
   local hours = Earn.DepositHours()
-  local key = table.concat({ scan and scan.time or 0, ES:RealmKey(), ES.repStamp or "", tostring(ES:IsNeutralAH()), hours,
+  local key = table.concat({ scan and scan.time or 0, ES:RealmKey(), ES.repStamp or "", tostring(ES:IsNeutralAH()), hours, Earn.Expirations(),
     ES.Market:Index().stamp or "", ES.SpecStamp and ES:SpecStamp() or "", tostring(noQuests),
     ES.Planner.UnlockStamp(data) }, ":")
   local m = marketMemo[profKey]
@@ -722,7 +729,8 @@ local function RecipeMarketFor(profKey, data, scan)
     return m.entries, m.ctx
   end
   local entries, ctx = ES.Planner:RecipeMarket(data, {
-    hours = 0, neutral = ES:IsNeutralAH(), noQuests = noQuests, -- First sale refunds the deposit. Posting still uses BatchHours().
+    hours = hours, neutral = ES:IsNeutralAH(), noQuests = noQuests,
+    expirations = Earn.Expirations(),
     sourcedScrolls = ES.Waypoints.SOURCED_PROFESSIONS[profKey] or nil,
     -- Lo intermedio, solo con recetas que sabes: lo que no sepas hacer se compra hecho
     knownProducers = true,
@@ -1303,7 +1311,7 @@ function Earn:Ideas()
   local scan = ES:CurrentScan()
   local minLine, margin = Earn.MinLine(), Earn.Margin()
   local stamp = table.concat({ scan and scan.time or 0, ES:RealmKey(), ES.repStamp or "", minLine, Earn.MinText(),
-    ES.SpecStamp and ES:SpecStamp() or "", Earn.DepositHours(), ProfOffStamp() }, ":")
+    ES.SpecStamp and ES:SpecStamp() or "", Earn.DepositHours(), Earn.Expirations(), ProfOffStamp() }, ":")
   -- (y si una con enfriamiento ya está lista desde entonces, otra vez)
   if cache and cache.stamp == stamp and not (cache.cdNext and time() >= cache.cdNext) then return cache end
   -- profs: las encendidas (las que cuentan); allProfs: todas las tuyas (los iconos de la cabecera)

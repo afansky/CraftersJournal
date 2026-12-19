@@ -79,7 +79,7 @@ test("una idea con precios conocidos: la cuenta hecha a mano", function()
   -- A mano: depósito = venta al vendedor × 5% × horas / 2 (la fórmula de Classic), con
   -- las horas a las que anuncia el lote (2 h por defecto: ver la prueba del depósito);
   -- neto = precio de venta × 95% - depósito; beneficio = neto - 25
-  expect_near(e.deposit, vendor * 0.05 * 24 / 2, 0.01, "depósito de 24 h (anunciar y esperar, el modo por defecto)")
+  expect_near(e.deposit, 0, 0.01, "first sale refunds the deposit")
   expect_eq(e.cost, 25, "coste: una Light Leather")
   expect_eq(e.ahMin, 1000, "precio más bajo en la AH")
   note("precio de venta %s, depósito %s (venta al vendedor %s), neto %s, beneficio %s",
@@ -1229,26 +1229,41 @@ test("las dos ventanas de Ganar dinero enseñan el mismo lote, también al fabri
   if not ok then error(err, 0) end
 end, { state = "full" })
 
--- El beneficio descuenta el depósito de las subastas a las que anuncia el lote: 24 h
--- (anunciar al precio de 24 h y esperar; openspec realistic-earn-sale-price). Antes había un
--- selector de 2, 8 o 24 h. El depósito pesa en lo que vale mucho en el vendedor (Turtle
--- Scale Helm, 77s 80c: 46s 68c por casco a 24 h)
-test("el depósito de Ganar dinero es el de las subastas de 24 h del lote", function()
-  local kit = KitBatch()
-  local vendor = ES:VendorSellPrice(kit)
-  expect(vendor and vendor > 0, "el kit no tiene precio de vendedor: la prueba no prueba nada")
-  local e
-  for _, idea in ipairs(Ideas().ideas) do if idea.e.itemID == kit then e = idea.e end end
-  e = expect(e, "el kit no sale en Ganar dinero")
-  if not e then return end
-  expect_eq(ES.Earn.DepositHours(), 24, "horas de las subastas del lote")
-  expect_eq(ES.Assistant.BatchHours(), 24, "horas a las que anuncia el asistente")
-  local deposit = ES.Planner.AuctionCosts(vendor, { hours = 24, neutral = ES:IsNeutralAH() })
-  expect_near(e.deposit, deposit, 0.01, "depósito de 24 h")
-  expect_near(e.ahNet, e.ahPrice * (1 - e.cut) - deposit, 0.01, "lo que te queda con subastas de 24 h")
+test("Earn duration and expiry controls update the posting and forecast settings", function()
+  KitBatch()
+  OpenPage("money")
+  ES:RenderEarn()
+  local box = ES.earnPage.minBox
+  expect_eq(box.duration.value, 2, "default duration")
+  box.duration.buttons[2]._scripts.OnClick()
+  box.plus._scripts.OnClick()
+  expect_eq(ES.Assistant.BatchHours(), 8, "selected hours")
+  expect_eq(ES.Earn.Expirations(), 1, "one expiry")
+  box.minus._scripts.OnClick()
+  expect_eq(ES.Earn.Expirations(), 0, "first listing")
 end, { state = "full" })
 
----------------------------------------------------------------------------
+test("Earn refunds the successful listing and budgets selected expiries", function()
+  local kit = KitBatch()
+  local function Entry()
+    local res = ES.Earn:Ideas()
+    for _, row in ipairs(res.ideas) do if row.e.itemID == kit then return row.e end end
+    for _, row in ipairs(res.ranking) do
+      if row.e.itemID == kit then return row.e end
+    end
+  end
+  expect_eq(ES.Assistant.BatchHours(), 2, "default duration")
+  expect_eq(Entry().deposit, 0, "first sale")
+  for _, h in ipairs({ 8, 24, 2 }) do
+    ES.Earn.SetListing(h, 3)
+    local e = Entry()
+    expect_eq(ES.Assistant.BatchHours(), h, "posting duration")
+    local per = ES.Planner.AuctionCosts(e.vendor, { hours = h, neutral = ES:IsNeutralAH() })
+    expect_near(e.listingDeposit, math.max(ES.Calc.MIN_DEPOSIT, per), 0.01, "listing")
+    expect_near(e.ahNet, e.ahPrice * (1 - e.cut) - 3 * e.listingDeposit, 0.01, "net")
+  end
+end, { state = "full" })
+
 -- Precio de 24 h (openspec realistic-earn-sale-price). Discord (12-12): «de ~17g
 -- proyectados me quedarán menos de 5g»: el lote contaba con el mínimo de ahora y, al
 -- anunciar, undercuts hasta el precio de siempre. Antes el precio habitual solo entraba
@@ -1364,7 +1379,7 @@ test("anunciar una línea del lote: el primer clic busca en la AH y el segundo a
     posted = expect(posted, "el segundo clic no anuncia")
     if posted then
       expect_eq(posted.unit, 1100, "hay hueco por encima de lo que contabas: igual que la más barata de ahora")
-      expect_eq(posted.hours, 24, "subastas de 24 h")
+      expect_eq(posted.hours, 2, "subastas de 2 h")
       expect(posted.fresh, "sin decir que el precio está recién comprobado (saldría el aviso de precios viejos)")
     end
     -- Alguien lo ha hundido: pregunta
@@ -1376,7 +1391,7 @@ test("anunciar una línea del lote: el primer clic busca en la AH y el segundo a
     asked = expect(asked, "no pregunta")
     if asked then
       asked.onYes()
-      expect(onAH and onAH.unit == 1000 and onAH.hours == 24, "esperar: a tu precio y 24 h (el del escaneo, igualando)")
+      expect(onAH and onAH.unit == 1000 and onAH.hours == 2, "esperar: a tu precio y 2 h (el del escaneo, igualando)")
       asked.onNo()
       expect(onAH and onAH.unit == 600, "igualar: igual que la más barata, sin rebajar 1 cobre")
     end

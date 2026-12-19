@@ -80,17 +80,41 @@ local function IdeaTooltip(idea)
       return ES.Money(unit) .. GREY .. " ×" .. e.qty .. " = |r" .. ES.Money(unit * e.qty)
     end
     GameTooltip:AddDoubleLine(L["Coste por fabricación"], ES.Money(e.cost), unpack(W))
+    if not e.cost then
+      GameTooltip:Show()
+      return
+    end
     if idea.sellWhere == "ah" then
       -- Lo mínimo (Bruno): a cuánto se anuncia (el precio de 24 h), cuántas hay y lo que queda
       GameTooltip:AddDoubleLine(L["Se vende en 24 h a"], ES.Money(idea.price or e.ahPrice or e.ahMin), unpack(W))
       GameTooltip:AddDoubleLine(L["A la venta ahora"], string.format(L["%d subastas, %d uds"], e.listings, e.quantity), unpack(W))
-      GameTooltip:AddDoubleLine(string.format(L["Te queda (-%d%%, depósito)"], e.cut * 100),
-        Sale(idea.pricing and idea.pricing.low or e.ahNet), unpack(W))
+      local qty = e.qty or 1
+      local gross = (idea.price or e.ahPrice or e.ahMin) * qty
+      local kept = gross * (1 - e.cut)
+      local first = kept - e.cost
+      local deposit = e.listingDeposit or 0
+      local losses = ES.Earn.Expirations()
+      local function Detail(label, value)
+        GameTooltip:AddDoubleLine(label, value, unpack(W))
+      end
+      Detail("AH cut", ES.MoneyExact(gross * e.cut))
+      Detail(string.format(L["Te queda (-%d%%, depósito)"], e.cut * 100), ES.MoneyExact(kept))
+      Detail("Deposit per listing (" .. ES.Earn.DepositHours() .. "h)", ES.MoneyExact(deposit))
+      Detail("First listing profit", ES.UI.Signed(-first))
+      Detail("After 1 expiry", ES.UI.Signed(deposit - first))
+      Detail("After 3 expiries", ES.UI.Signed(3 * deposit - first))
+      local lost = losses * deposit
+      Detail("Lost deposits (" .. losses .. ")", ES.MoneyExact(lost))
+      if e.cost > 0 then Detail("Return on materials", string.format("%.1f%%", (first - lost) * 100 / e.cost)) end
+      Detail("Break-even per item", ES.MoneyExact(math.ceil((e.cost + lost) / ((1 - e.cut) * qty))))
+      if deposit > 0 then
+        Detail("Max profitable expiries", first > 0 and tostring(math.ceil(first / deposit) - 1) or "None")
+      end
     else
       GameTooltip:AddDoubleLine(L["Vendedor te paga"], Sale(e.vendor), unpack(W))
     end
     local unitProfit = idea.pricing and (idea.sellWhere == "ah" and idea.pricing.profit or e.vendor * (e.qty or 1) - e.cost) or e.profit
-    GameTooltip:AddDoubleLine(L["Beneficio por fabricación"], ES.UI.Signed(-unitProfit), unpack(W))
+    GameTooltip:AddDoubleLine(L["Beneficio por fabricación"], unitProfit and ES.UI.Signed(-unitProfit) or "—", unpack(W))
     if idea.crafts then
       GameTooltip:AddLine(" ")
       if idea.custom then
@@ -600,7 +624,7 @@ function ES:CreateEarnPage(page)
   minBox.title = Label(minBox, L["Rentabilidad mínima"], "GameFontDisableSmall")
   minBox.title:SetPoint("TOPLEFT", 0, 0)
   local slider = CreateFrame("Slider", nil, minBox, "BackdropTemplate")
-  slider:SetSize(200, 16)
+  slider:SetSize(110, 16)
   slider:SetPoint("TOPLEFT", minBox.title, "BOTTOMLEFT", 2, -5)
   slider:SetOrientation("HORIZONTAL")
   slider:SetBackdrop({
@@ -644,7 +668,38 @@ function ES:CreateEarnPage(page)
     GameTooltip:Show()
   end)
   slider:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  local function ListingButton(x, width, caption, click)
+    local button = CreateFrame("Button", nil, minBox, "UIPanelButtonTemplate")
+    button:SetSize(width, 21)
+    button:SetPoint("TOPLEFT", x, -14)
+    button:SetText(caption)
+    button:SetScript("OnClick", click)
+    return button
+  end
+  local function UpdateListing(hours, losses)
+    Earn.SetListing(hours, losses)
+    ES:RenderEarn()
+  end
+  Label(minBox, "Auction", "GameFontDisableSmall"):SetPoint("TOPLEFT", 155, 0)
+  local duration = ES.UI.Segmented(minBox, {
+    { value = 2, text = "2h" }, { value = 8, text = "8h" }, { value = 24, text = "24h" },
+  }, function(hours) UpdateListing(hours, Earn.Expirations()) end, 32, 19)
+  duration:SetPoint("TOPLEFT", 155, -14)
+  Label(minBox, "Expected expiries", "GameFontDisableSmall"):SetPoint("TOPLEFT", 260, 0)
+  local count = Label(minBox, "", "GameFontHighlight")
+  count:SetPoint("TOPLEFT", 297, -18)
+  local minus = ListingButton(260, 28, "-", function()
+    UpdateListing(Earn.DepositHours(), math.max(0, Earn.Expirations() - 1))
+  end)
+  local plus = ListingButton(328, 28, "+", function()
+    UpdateListing(Earn.DepositHours(), math.min(99, Earn.Expirations() + 1))
+  end)
+  minBox.duration, minBox.minus, minBox.plus = duration, minus, plus
   function minBox.Sync()
+    duration:SetValue(Earn.DepositHours())
+    count:SetText(tostring(Earn.Expirations()))
+    minus:SetEnabled(Earn.Expirations() > 0)
+    plus:SetEnabled(Earn.Expirations() < 99)
     local i = Earn.MinPctStep()
     minBox.value:SetText(PctText(i))
     minBox.syncing = true

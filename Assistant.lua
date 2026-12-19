@@ -86,12 +86,8 @@ function A.Profession()
   return best, newest
 end
 
--- Horas de las subastas que anuncia el asistente del lote: 24 h, anunciar al precio al que
--- se suele vender en un día y esperar (openspec realistic-earn-sale-price: Earn.DepositHours).
--- Antes había un selector de 2, 8 o 24 h (2 por defecto): se quitó para que el lote tenga
--- una sola forma de vender
 function A.BatchHours()
-  return ES.Earn and ES.Earn.DepositHours and ES.Earn.DepositHours() or 24
+  return ES.Earn.DepositHours()
 end
 
 -- El lote empezado de Ganar dinero (Earn.ActiveBatch) va en el estado del asistente con

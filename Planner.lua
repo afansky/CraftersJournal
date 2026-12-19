@@ -4493,11 +4493,17 @@ function Planner:RecipeMarket(data, opts)
         local vendor = itemID and ES:VendorSellPrice(itemID)
         if itemID and not vendor then ctx.pendingInfo = true end
         local deposit, cut = Planner.AuctionCosts(vendor or 0, o)
+        local listingDeposit
+        if opts.expirations ~= nil and itemID and qty > 0 then
+          -- Budget one craft in its own stack(s). Only failed listings lose the deposit.
+          listingDeposit = ES.Calc.Deposit(deposit, qty, ES.Calc.StackSize(itemID))
+          deposit = listingDeposit * opts.expirations / qty
+        end
         local e = {
           id = id, recipe = r, itemID = itemID, qty = qty, cost = cost, reagents = reagents,
           partialCost = partial, partialReagents = partialReagents, missingPrices = missing,
           learn = basic and 1 or select(2, Fee(r)) or 1, learnCost = learnCost or 0, learnSource = learnSource or (basic and "basic" or "unknown"),
-          vendor = vendor or 0, deposit = deposit, cut = cut,
+          vendor = vendor or 0, deposit = deposit, cut = cut, listingDeposit = listingDeposit,
           ahMin = ah and ah.minUnit, ahMedian = ah and (ah.median or ah.minUnit),
           listings = ah and ah.listings or 0, quantity = ah and ah.quantity or 0,
         }

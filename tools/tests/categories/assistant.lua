@@ -1005,7 +1005,7 @@ test("lote: anunciar usa el precio del escaneo que acabó después de pintar el 
   end
 end)
 
-test("lote: las subastas del asistente duran 24 h, sin selector", function()
+test("lote: el asistente usa 2 h por defecto", function()
   A = ES.Assistant
   local cur = KitSaleRow(5000)
   local hours
@@ -1015,9 +1015,9 @@ test("lote: las subastas del asistente duran 24 h, sin selector", function()
   local ok, err = pcall(cur.onClick)
   ES.AuctionSell.Post, ES.ahOpen = post, nil
   if not ok then error(err, 0) end
-  expect_eq(hours, 24, "duración de las subastas del lote")
+  expect_eq(hours, 2, "duración de las subastas del lote")
   A.Update()
-  expect(A.Frame().duration == nil, "sigue el selector de duración: el lote se vende de una sola forma")
+  expect(A.Frame().duration == nil, "la duración se elige en Ganar dinero")
 end)
 
 test("el asistente sigue lo último que empezaste: la ruta, el lote y otra vez la ruta", function()
@@ -1037,7 +1037,7 @@ test("el asistente sigue lo último que empezaste: la ruta, el lote y otra vez l
   KitBatch((lock.started or NOW) + 1)
   A.Update()
   expect_eq(A.State().profKey, A.BATCH, "con el lote empezado después")
-  -- El lote no tiene modo de compra (y sus subastas duran siempre 24 h)
+  -- El lote no tiene modo de compra
   expect(not A.Frame().mode:IsShown(), "el selector por tramos / ruta entera sale con el lote")
   -- La X se guarda en el lote
   A.Close()
