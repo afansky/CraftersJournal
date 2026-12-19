@@ -722,7 +722,7 @@ local function RecipeMarketFor(profKey, data, scan)
     return m.entries, m.ctx
   end
   local entries, ctx = ES.Planner:RecipeMarket(data, {
-    hours = hours, neutral = ES:IsNeutralAH(), noQuests = noQuests,
+    hours = 0, neutral = ES:IsNeutralAH(), noQuests = noQuests, -- First sale refunds the deposit. Posting still uses BatchHours().
     sourcedScrolls = ES.Waypoints.SOURCED_PROFESSIONS[profKey] or nil,
     -- Lo intermedio, solo con recetas que sabes: lo que no sepas hacer se compra hecho
     knownProducers = true,

@@ -90,7 +90,7 @@ local function IdeaTooltip(idea)
       GameTooltip:AddDoubleLine(L["Vendedor te paga"], Sale(e.vendor), unpack(W))
     end
     local unitProfit = idea.pricing and (idea.sellWhere == "ah" and idea.pricing.profit or e.vendor * (e.qty or 1) - e.cost) or e.profit
-    GameTooltip:AddDoubleLine(L["Beneficio por fabricación"], GREEN .. "+" .. ES.Money(unitProfit) .. "|r", unpack(W))
+    GameTooltip:AddDoubleLine(L["Beneficio por fabricación"], ES.UI.Signed(-unitProfit), unpack(W))
     if idea.crafts then
       GameTooltip:AddLine(" ")
       if idea.custom then
